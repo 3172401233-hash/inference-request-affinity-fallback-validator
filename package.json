@@ -1,0 +1,18 @@
+{
+  "name": "inference-request-affinity-fallback-validator",
+  "version": "1.0.0",
+  "description": "会话亲和路由 / 节点故障回退 / KV-Adapter 缓存复用 / 重试竞争 / 前缀一致性的确定性验证器（不调用真实推理引擎）",
+  "type": "module",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "bin": {
+    "affinity-validator": "./src/cli.js"
+  },
+  "scripts": {
+    "test": "node --test",
+    "demo": "node src/cli.js examples/incident.json --text",
+    "report": "node src/cli.js examples/incident.json"
+  },
+  "license": "MIT"
+}

@@ -1,0 +1,128 @@
+{
+  "name": "sess-42 会话亲和前缀不一致事故",
+  "description": "node-a 故障后路由器回退 node-b（KV/Adapter 本地状态缺失且缓存格式代际漂移）；node-a 晚恢复并保留缓存后，亲和重试把请求送回旧节点复用旧谱系；客户端确认两次响应前缀指纹不一致。本文件是确定性模拟输入，不触发任何真实推理。",
+  "policy": {
+    "fallbackMode": "auto",
+    "retrySticksToAffinity": true,
+    "retryWhenOwnerUnavailable": "fallback",
+    "versionMismatch": "recompute-on-node",
+    "detectRetryRace": true,
+    "fallbackNodeIds": ["node-b"]
+  },
+  "adapterRegistry": [
+    { "adapterId": "adp-sess-42", "revision": "r9", "modelVersion": "llm-7b-2.0" }
+  ],
+  "nodes": [
+    {
+      "nodeId": "node-a",
+      "role": "affinity-owner",
+      "modelVersion": "llm-7b-2.0",
+      "cacheVersion": "kv-7",
+      "statusAtStart": "healthy",
+      "blocks": [
+        {
+          "blockId": "blk-prefix-system",
+          "contentHash": "ch-prefix-system-0001",
+          "tokens": 1024,
+          "modelVersion": "llm-7b-2.0",
+          "cacheVersion": "kv-7",
+          "adapterId": "adp-sess-42"
+        },
+        {
+          "blockId": "blk-prefix-dialog",
+          "contentHash": "ch-prefix-dialog-0002",
+          "tokens": 2048,
+          "modelVersion": "llm-7b-2.0",
+          "cacheVersion": "kv-7",
+          "adapterId": "adp-sess-42"
+        }
+      ],
+      "adapters": [
+        {
+          "adapterId": "adp-sess-42",
+          "sessionId": "sess-42",
+          "revision": "r9",
+          "modelVersion": "llm-7b-2.0"
+        }
+      ],
+      "events": [
+        {
+          "type": "fail",
+          "at": 1,
+          "reason": "健康检查超时，路由器摘除节点（进程与本地缓存仍在）",
+          "failureKind": "router-partition"
+        },
+        {
+          "type": "recover",
+          "at": 5,
+          "reason": "健康检查恢复，路由器重新纳管",
+          "cacheState": "retained",
+          "adapterState": "retained"
+        }
+      ]
+    },
+    {
+      "nodeId": "node-b",
+      "role": "fallback",
+      "modelVersion": "llm-7b-2.0",
+      "cacheVersion": "kv-8",
+      "statusAtStart": "healthy",
+      "blocks": [],
+      "adapters": [],
+      "events": []
+    }
+  ],
+  "sessions": [
+    {
+      "sessionId": "sess-42",
+      "affinityKey": "aff:sess-42",
+      "ownerNodeId": "node-a",
+      "adapterId": "adp-sess-42",
+      "fallbackNodeIds": ["node-b"]
+    }
+  ],
+  "requests": [
+    {
+      "requestId": "req-42",
+      "sessionId": "sess-42",
+      "affinityKey": "aff:sess-42",
+      "at": 2,
+      "modelVersion": "llm-7b-2.0",
+      "cacheVersion": "kv-7",
+      "adapterId": "adp-sess-42",
+      "adapterRevision": "r9",
+      "prefix": [
+        { "blockId": "blk-prefix-system", "contentHash": "ch-prefix-system-0001", "tokens": 1024 },
+        { "blockId": "blk-prefix-dialog", "contentHash": "ch-prefix-dialog-0002", "tokens": 2048 }
+      ],
+      "attempts": [
+        {
+          "attemptId": "req-42-a1-fallback-b",
+          "at": 2,
+          "kind": "initial",
+          "strategy": "auto",
+          "nodeId": "node-b",
+          "endsAt": 6,
+          "note": "路由器发现亲和主节点 node-a 故障，错误回退到 node-b；node-b 没有该会话 KV 块与驻留 Adapter，且缓存格式已升级到 kv-8，前缀全部重算并冷加载 Adapter。"
+        },
+        {
+          "attemptId": "req-42-a2-retry-a",
+          "at": 6,
+          "kind": "retry",
+          "strategy": "affinity",
+          "nodeId": "node-a",
+          "endsAt": 8,
+          "note": "node-a 在 t=5 晚恢复且缓存/Adapter 保留；客户端重试按 affinity key 回到旧节点，命中 kv-7 旧谱系缓存。"
+        }
+      ]
+    }
+  ],
+  "confirmations": [
+    {
+      "confirmationId": "conf-42",
+      "requestId": "req-42",
+      "at": 9,
+      "note": "客户端汇总两次响应携带的 prefixSignature，发现 kv-8 重算谱系与 kv-7 旧缓存谱系不一致，判定前缀不一致。"
+    }
+  ]
+}
